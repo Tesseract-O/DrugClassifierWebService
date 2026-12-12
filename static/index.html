@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>İlaç Sınıflandırma | PyTorch &amp; FastAPI</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="page-bg"></div>
+
+  <main class="container">
+    <header class="hero">
+      <div class="hero-badge">PyTorch MLP &bull; FastAPI Inference</div>
+      <h1>İlaç Sınıflandırma Asistanı</h1>
+      <p class="hero-subtitle">
+        Kaggle <em>Drug Classification</em> veri seti üzerinde eğitilen
+        <code>DrugClassifier</code> modeliyle hasta profiline göre uygun ilaç sınıfını tahmin edin.
+      </p>
+    </header>
+
+    <section class="presets-bar" aria-label="Örnek Hasta Profilleri">
+      <span class="presets-label">Hızlı Test Profilleri:</span>
+      <div class="preset-chips">
+        <button type="button" class="chip" data-preset="drugy">DrugY Örneği</button>
+        <button type="button" class="chip" data-preset="druga">drugA Örneği</button>
+        <button type="button" class="chip" data-preset="drugb">drugB Örneği</button>
+        <button type="button" class="chip" data-preset="drugc">drugC Örneği</button>
+        <button type="button" class="chip" data-preset="drugx">drugX Örneği</button>
+      </div>
+    </section>
+
+    <div class="grid">
+      <!-- Left Column: Input Form -->
+      <section class="card form-card">
+        <div class="card-header">
+          <h2>Hasta Parametreleri</h2>
+          <span class="badge-subtle">5 Özellik</span>
+        </div>
+
+        <form id="predict-form" novalidate>
+          <!-- Age -->
+          <div class="field">
+            <div class="field-top">
+              <label for="age-input">Yaş (Age)</label>
+              <span class="unit-tag">15 – 74 tipik aralık</span>
+            </div>
+            <div class="range-row">
+              <input type="range" id="age-range" min="1" max="100" value="35" />
+              <input
+                type="number"
+                id="age-input"
+                name="age"
+                min="1"
+                max="120"
+                step="1"
+                value="35"
+                required
+              />
+            </div>
+          </div>
+
+          <!-- Na_to_K -->
+          <div class="field">
+            <div class="field-top">
+              <label for="nak-input">Sodyum / Potasyum Oranı (Na_to_K)</label>
+              <span class="unit-tag">6.0 – 38.5 tipik aralık</span>
+            </div>
+            <div class="range-row">
+              <input type="range" id="nak-range" min="1" max="45" step="0.1" value="18.5" />
+              <input
+                type="number"
+                id="nak-input"
+                name="na_to_k"
+                min="0.1"
+                max="100"
+                step="0.01"
+                value="18.5"
+                required
+              />
+            </div>
+          </div>
+
+          <!-- Sex -->
+          <div class="field">
+            <div class="field-top">
+              <label>Cinsiyet (Sex)</label>
+            </div>
+            <div class="segmented" role="radiogroup" aria-label="Cinsiyet">
+              <label class="seg-option">
+                <input type="radio" name="sex" value="F" checked />
+                <span>Kadın (F)</span>
+              </label>
+              <label class="seg-option">
+                <input type="radio" name="sex" value="M" />
+                <span>Erkek (M)</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Blood Pressure -->
+          <div class="field">
+            <div class="field-top">
+              <label>Kan Basıncı / Tansiyon (BP)</label>
+            </div>
+            <div class="segmented segmented-3" role="radiogroup" aria-label="Kan Basıncı">
+              <label class="seg-option">
+                <input type="radio" name="bp" value="LOW" />
+                <span>Düşük (LOW)</span>
+              </label>
+              <label class="seg-option">
+                <input type="radio" name="bp" value="NORMAL" />
+                <span>Normal</span>
+              </label>
+              <label class="seg-option">
+                <input type="radio" name="bp" value="HIGH" checked />
+                <span>Yüksek (HIGH)</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Cholesterol -->
+          <div class="field">
+            <div class="field-top">
+              <label>Kolesterol (Cholesterol)</label>
+            </div>
+            <div class="segmented" role="radiogroup" aria-label="Kolesterol">
+              <label class="seg-option">
+                <input type="radio" name="cholesterol" value="NORMAL" />
+                <span>Normal</span>
+              </label>
+              <label class="seg-option">
+                <input type="radio" name="cholesterol" value="HIGH" checked />
+                <span>Yüksek (HIGH)</span>
+              </label>
+            </div>
+          </div>
+
+          <div id="form-error" class="error-banner" hidden></div>
+
+          <button type="submit" id="submit-btn" class="primary-btn">
+            <span class="btn-text">Tahmin Et</span>
+            <span class="btn-spinner" hidden></span>
+          </button>
+        </form>
+      </section>
+
+      <!-- Right Column: Prediction Output -->
+      <section class="card result-card" aria-live="polite">
+        <div class="card-header">
+          <h2>Model Tahmini</h2>
+          <span class="badge-subtle" id="api-status">Hazır</span>
+        </div>
+
+        <div id="result-placeholder" class="placeholder">
+          <div class="placeholder-icon">+</div>
+          <p>Tahmin sonucunu görmek için hasta bilgilerini girin veya yukarıdan bir örnek profil seçin.</p>
+        </div>
+
+        <div id="result-content" class="result-content" hidden>
+          <div class="prediction-hero" id="prediction-hero">
+            <div class="prediction-meta">
+              <span class="prediction-kicker">Önerilen İlaç Sınıfı</span>
+              <div class="prediction-drug" id="predicted-drug">-</div>
+            </div>
+            <div class="confidence-pill">
+              <span class="conf-label">Güven</span>
+              <span class="conf-value" id="confidence-value">0%</span>
+            </div>
+          </div>
+
+          <div class="drug-summary" id="drug-summary">
+            <h3 id="drug-title">-</h3>
+            <p id="drug-desc">-</p>
+          </div>
+
+          <div class="probs-section">
+            <h3>Sınıf Olasılık Dağılımı</h3>
+            <div id="probs-list" class="probs-list"></div>
+          </div>
+
+          <div class="disclaimer">
+            Not: Bu uygulama eğitim amaçlı makine öğrenmesi tahminidir; tıbbi tanı veya reçete yerine geçmez.
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
